@@ -21,20 +21,69 @@ jobs:
       - name: Backup native bridge files
         run: |
           mkdir -p /tmp/bridge_backup/kotlin
-          cp android/app/src/main/AndroidManifest.xml /tmp/bridge_backup/AndroidManifest.xml
           cp android/app/src/main/res/xml/file_paths.xml /tmp/bridge_backup/file_paths.xml
           cp android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt /tmp/bridge_backup/kotlin/MainActivity.kt
 
       - name: Generate complete Flutter Android project
         run: flutter create --platforms=android . --org com.stayfinder.khamgaon --project-name stayfinder_flutter_bridge
 
-      - name: Restore native bridge files
+      - name: Restore Kotlin & FileProvider files
         run: |
-          cp /tmp/bridge_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/xml
           cp /tmp/bridge_backup/file_paths.xml android/app/src/main/res/xml/file_paths.xml
           mkdir -p android/app/src/main/kotlin/com/stayfinder/khamgaon
           cp /tmp/bridge_backup/kotlin/MainActivity.kt android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt
+
+      - name: Patch AndroidManifest.xml for v2 embedding & camera bridge
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest_path.read_text(encoding="utf-8")
+
+          perms = """
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+"""
+          if "android.permission.CAMERA" not in text:
+              text = text.replace("<application", perms + "\n    <application", 1)
+
+          queries = """
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+"""
+          if "android.media.action.IMAGE_CAPTURE" not in text:
+              text = text.replace("<application", queries + "\n    <application", 1)
+
+          provider_and_meta = """
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>"""
+          if "androidx.core.content.FileProvider" not in text:
+              text = text.replace("</application>", provider_and_meta, 1)
+
+          text = text.replace('android:label="stayfinder_flutter_bridge"', 'android:label="StayFinder Khamgaon"')
+          manifest_path.write_text(text, encoding="utf-8")
+          EOF
 
       - name: Build APK
         run: flutter build apk --release
