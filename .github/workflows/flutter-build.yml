@@ -28,7 +28,7 @@ jobs:
       - name: Scaffold missing Android files
         run: flutter create --platforms=android . --org com.stayfinder.khamgaon --project-name stayfinder_flutter_bridge
 
-      - name: Restore native files and verify MainActivity
+      - name: Restore native files
         run: |
           cp /tmp/sf_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/xml
@@ -36,7 +36,6 @@ jobs:
           rm -rf android/app/src/main/kotlin
           mkdir -p android/app/src/main/kotlin/com/stayfinder/khamgaon
           cp /tmp/sf_backup/MainActivity.kt android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt
-          ls -la android/app/src/main/kotlin/com/stayfinder/khamgaon/
 
       - name: Build Debug APK
         run: flutter build apk --debug
