@@ -1,0 +1,14 @@
+name: stayfinder_flutter_bridge
+description: StayFinder Khamgaon native camera bridge shell
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
