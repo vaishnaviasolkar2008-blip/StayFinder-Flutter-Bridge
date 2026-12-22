@@ -2,10 +2,13 @@ package com.stayfinder.khamgaon
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -14,6 +17,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
 
@@ -35,14 +39,14 @@ class MainActivity : FlutterActivity() {
                         return@setMethodCallHandler
                     }
                     pendingResult = result
-                    startCameraFlow()
+                    checkAndRequestCamera()
                 } else {
                     result.notImplemented()
                 }
             }
     }
 
-    private fun startCameraFlow() {
+    private fun checkAndRequestCamera() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val granted = ContextCompat.checkSelfPermission(
@@ -58,9 +62,9 @@ class MainActivity : FlutterActivity() {
                     return
                 }
             }
-            openSystemCamera()
+            launchCamera()
         } catch (e: Throwable) {
-            finishWithError("PERM_ERR", e.message ?: "Permission check failed")
+            finishError("PERM_ERR", "${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -71,49 +75,38 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == reqCameraPermission) {
-            val granted = grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
-            if (granted) {
-                openSystemCamera()
-            } else {
-                finishWithError("DENIED", "Camera permission denied")
-            }
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (ok) launchCamera() else finishError("DENIED", "Camera permission denied")
         }
     }
 
-    private fun openSystemCamera() {
+    private fun launchCamera() {
         try {
-            val imagesDir = File(cacheDir, "images")
-            if (!imagesDir.exists()) imagesDir.mkdirs()
-
-            val photoFile = File(imagesDir, "stayfinder_${System.currentTimeMillis()}.jpg")
+            val dir = File(cacheDir, "images").apply { mkdirs() }
+            val photoFile = File(dir, "stayfinder_${System.currentTimeMillis()}.jpg")
             val authority = "$packageName.fileprovider"
-            val photoUri: Uri = FileProvider.getUriForFile(this, authority, photoFile)
+            val uri: Uri = FileProvider.getUriForFile(this, authority, photoFile)
 
             val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                putExtra(MediaStore.EXTRA_OUTPUT, uri)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
             pendingPhotoFile = photoFile
 
-            val resInfoList = packageManager.queryIntentActivities(
-                intent,
-                PackageManager.MATCH_DEFAULT_ONLY
-            )
-            for (resolveInfo in resInfoList) {
-                val pkg = resolveInfo.activityInfo.packageName
+            val targets = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            for (info in targets) {
                 grantUriPermission(
-                    pkg,
-                    photoUri,
+                    info.activityInfo.packageName,
+                    uri,
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
 
             startActivityForResult(intent, reqCaptureImage)
         } catch (e: Throwable) {
-            finishWithError("LAUNCH_ERR", "${e.javaClass.simpleName}: ${e.message}")
+            finishError("LAUNCH_ERR", "${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -126,29 +119,59 @@ class MainActivity : FlutterActivity() {
         val result = pendingResult
         pendingPhotoFile = null
         pendingResult = null
-
         if (result == null) return
 
+        if (resultCode != Activity.RESULT_OK) {
+            result.error("CANCELLED", "Camera cancelled (code=$resultCode)", null)
+            return
+        }
+
         try {
-            if (resultCode == Activity.RESULT_OK && file != null && file.exists() && file.length() > 0L) {
+            if (file != null && file.exists() && file.length() > 0L) {
+                saveToGalleryIfPossible(file)
                 result.success(file.absolutePath)
-            } else if (resultCode == Activity.RESULT_OK && data?.extras?.get("data") != null) {
-                val bmp = data.extras?.get("data") as android.graphics.Bitmap
-                val fallbackFile = File(cacheDir, "images/thumb_${System.currentTimeMillis()}.jpg")
-                fallbackFile.parentFile?.mkdirs()
-                fallbackFile.outputStream().use { out ->
-                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
-                }
-                result.success(fallbackFile.absolutePath)
-            } else {
-                result.error("CANCELLED", "Capture cancelled or empty image", null)
+                return
             }
+
+            @Suppress("DEPRECATION")
+            val bmp = data?.extras?.get("data") as? Bitmap
+            if (bmp != null) {
+                val outFile = File(cacheDir, "images/thumb_${System.currentTimeMillis()}.jpg")
+                outFile.parentFile?.mkdirs()
+                FileOutputStream(outFile).use { fos ->
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                }
+                saveToGalleryIfPossible(outFile)
+                result.success(outFile.absolutePath)
+                return
+            }
+
+            result.error("EMPTY_PHOTO", "No image file or thumbnail returned", null)
         } catch (e: Throwable) {
             result.error("SAVE_ERR", "${e.javaClass.simpleName}: ${e.message}", null)
         }
     }
 
-    private fun finishWithError(code: String, message: String) {
+    private fun saveToGalleryIfPossible(file: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/StayFinder")
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun finishError(code: String, message: String) {
         val r = pendingResult
         pendingPhotoFile = null
         pendingResult = null
