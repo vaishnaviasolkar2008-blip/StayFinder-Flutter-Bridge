@@ -20,21 +20,23 @@ jobs:
 
       - name: Backup native files
         run: |
-          mkdir -p /tmp/sf_backup/kotlin /tmp/sf_backup/xml
+          mkdir -p /tmp/sf_backup/xml
           cp android/app/src/main/AndroidManifest.xml /tmp/sf_backup/AndroidManifest.xml
           cp android/app/src/main/res/xml/file_paths.xml /tmp/sf_backup/xml/file_paths.xml
-          cp android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt /tmp/sf_backup/kotlin/MainActivity.kt
+          cp android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt /tmp/sf_backup/MainActivity.kt
 
       - name: Scaffold missing Android files
         run: flutter create --platforms=android . --org com.stayfinder.khamgaon --project-name stayfinder_flutter_bridge
 
-      - name: Restore native files
+      - name: Restore native files and verify MainActivity
         run: |
           cp /tmp/sf_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/xml
           cp /tmp/sf_backup/xml/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+          rm -rf android/app/src/main/kotlin
           mkdir -p android/app/src/main/kotlin/com/stayfinder/khamgaon
-          cp /tmp/sf_backup/kotlin/MainActivity.kt android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt
+          cp /tmp/sf_backup/MainActivity.kt android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt
+          ls -la android/app/src/main/kotlin/com/stayfinder/khamgaon/
 
       - name: Build Debug APK
         run: flutter build apk --debug
