@@ -55,8 +55,7 @@ class _CameraBridgeHomePageState extends State<CameraBridgeHomePage> {
       });
     } on PlatformException catch (e) {
       if (!mounted) return;
-      final msg =
-          'PlatformException [${e.code}]: ${e.message ?? "No message"}';
+      final msg = 'PlatformException [${e.code}]: ${e.message ?? "No message"}';
       setState(() => _errorText = msg);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } catch (e) {
