@@ -18,6 +18,24 @@ jobs:
           channel: "stable"
           cache: true
 
+      - name: Backup native bridge files
+        run: |
+          mkdir -p /tmp/bridge_backup/kotlin
+          cp android/app/src/main/AndroidManifest.xml /tmp/bridge_backup/AndroidManifest.xml
+          cp android/app/src/main/res/xml/file_paths.xml /tmp/bridge_backup/file_paths.xml
+          cp android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt /tmp/bridge_backup/kotlin/MainActivity.kt
+
+      - name: Generate complete Flutter Android project
+        run: flutter create --platforms=android . --org com.stayfinder.khamgaon --project-name stayfinder_flutter_bridge
+
+      - name: Restore native bridge files
+        run: |
+          cp /tmp/bridge_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/res/xml
+          cp /tmp/bridge_backup/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+          mkdir -p android/app/src/main/kotlin/com/stayfinder/khamgaon
+          cp /tmp/bridge_backup/kotlin/MainActivity.kt android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt
+
       - name: Build APK
         run: flutter build apk --release
 
