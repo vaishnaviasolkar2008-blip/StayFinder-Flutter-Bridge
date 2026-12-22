@@ -18,40 +18,23 @@ jobs:
           channel: "stable"
           cache: true
 
-      - name: Backup native bridge files
+      - name: Backup native files
         run: |
-          mkdir -p /tmp/bridge_backup/kotlin
-          cp android/app/src/main/res/xml/file_paths.xml /tmp/bridge_backup/file_paths.xml
-          cp android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt /tmp/bridge_backup/kotlin/MainActivity.kt
+          mkdir -p /tmp/sf_backup/kotlin /tmp/sf_backup/xml
+          cp android/app/src/main/AndroidManifest.xml /tmp/sf_backup/AndroidManifest.xml
+          cp android/app/src/main/res/xml/file_paths.xml /tmp/sf_backup/xml/file_paths.xml
+          cp android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt /tmp/sf_backup/kotlin/MainActivity.kt
 
-      - name: Generate complete Flutter Android project
+      - name: Scaffold missing Android files
         run: flutter create --platforms=android . --org com.stayfinder.khamgaon --project-name stayfinder_flutter_bridge
 
-      - name: Restore Kotlin & FileProvider files
+      - name: Restore native files
         run: |
+          cp /tmp/sf_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/xml
-          cp /tmp/bridge_backup/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+          cp /tmp/sf_backup/xml/file_paths.xml android/app/src/main/res/xml/file_paths.xml
           mkdir -p android/app/src/main/kotlin/com/stayfinder/khamgaon
-          cp /tmp/bridge_backup/kotlin/MainActivity.kt android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt
-
-      - name: Patch AndroidManifest.xml for v2 embedding & camera bridge
-        run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
-            sed -i '/<application/i \
-    <uses-permission android:name="android.permission.CAMERA" />\
-    <uses-permission android:name="android.permission.INTERNET" />\
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\
-    <uses-feature android:name="android.hardware.camera" android:required="false" />\
-    <queries><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries>' "$MANIFEST"
-          fi
-          if ! grep -q "androidx.core.content.FileProvider" "$MANIFEST"; then
-            sed -i 's|</application>|        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /></provider>\n    </application>|' "$MANIFEST"
-          fi
-          sed -i 's/android:label="stayfinder_flutter_bridge"/android:label="StayFinder Khamgaon"/' "$MANIFEST"
+          cp /tmp/sf_backup/kotlin/MainActivity.kt android/app/src/main/kotlin/com/stayfinder/khamgaon/MainActivity.kt
 
       - name: Build APK
         run: flutter build apk --release
